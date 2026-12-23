@@ -18,7 +18,7 @@ CC BY and CC BY-SA licences require. It also lists images rejected during review
 - Open Images photos were cropped to the largest labelled potato box. The box is recorded in `sources.csv`.
 
 The dataset images are not stored in this repository. The only photos in it are the small ones
-in the two README figures below.
+in the two README figures and the four demo examples, all listed below.
 
 ## Photos in the README figures
 `docs/gradcam_test.jpg` and `docs/gradcam_before_after.jpg` show these photos, resized to small
@@ -35,3 +35,14 @@ oval and placed on a black background.
 | test figure, potato on bright | [Potato with green spot and growing potato sprout.jpg](https://commons.wikimedia.org/wiki/File:Potato_with_green_spot_and_growing_potato_sprout.jpg) | Rollcloud | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) |
 | old vs final model figure | [Nhoque ao pomodoro com manjericão](https://www.flickr.com/photos/leorey/13978286879) | Leo Rey | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | test figure, "unpublished photo" (2) | Unpublished photos | Taken for this project | All rights reserved |
+
+## Demo examples
+The four photos in `examples/` are also in the test figure above, where their authors and licences
+are listed. They were resized. They are test images, so the demo shows results already reported.
+
+| File | Photo in the table above |
+|---|---|
+| `moon_over_hill.jpg` | Moon on dark (Luisalvaz) |
+| `dark_potatoes.jpg` | potatoes on dark (Matthias Rhomberg) |
+| `knobbly_potato.jpg` | potato on bright (Rollcloud) |
+| `the_one_that_fooled_it.jpg` | faint daytime Moon (Zzyzx) |

@@ -3,7 +3,23 @@
 A funny image classifier: upload a photo, and it decides whether it's the Moon or a
 potato, with a confidence score and a dramatic verdict. Built with Python and PyTorch.
 
-**Status:** the dataset, model, final test and heatmaps are done. The web demo is not.
+**Status:** finished, with a web demo that runs locally. It is not hosted online yet.
+
+## Run the demo
+
+```bash
+python app.py     # then open http://127.0.0.1:7860
+```
+
+Upload a photo to get the Moon and potato probabilities and a dramatic verdict. Below 80%
+confidence it says it is not sure. The demo needs the trained model in `models/`, which is not
+in this repository, so build the dataset and train first (see below).
+
+It only runs on your own computer. Temporary copies of uploads are deleted after about an hour
+while it is running.
+
+> This model believes everything in the universe is either the Moon or a potato. Your cat is one
+> of these. It will not be taking questions.
 
 ## Build the dataset
 

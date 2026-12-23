@@ -3,7 +3,7 @@
 A funny image classifier: upload a photo, and it decides whether it's the Moon or a
 potato, with a confidence score and a dramatic verdict. Built with Python and PyTorch.
 
-**Status:** the dataset, model and final test are done. The web demo is not.
+**Status:** the dataset, model, final test and heatmaps are done. The web demo is not.
 
 ## Build the dataset
 
@@ -25,7 +25,9 @@ Check those by eye and add bad ones to `rejected.txt`.
 ```bash
 python scripts/train.py                       # saves models/moon_or_potato.pt
 python scripts/train.py --no-background-aug   # comparison model
-python scripts/gradcam.py                     # heatmaps in results/
+python scripts/gradcam.py                     # heatmaps of validation images, in results/
+python scripts/gradcam.py --test              # heatmaps of every test image, in results/
+python scripts/gradcam.py --readme            # the two figures below (needs the comparison model)
 python scripts/evaluate.py --split val        # full report on the validation set
 ```
 
@@ -52,6 +54,39 @@ The test set was used once, with the model and the 80% threshold fixed beforehan
   model said potato with 99% confidence, so the "not sure" threshold did not catch it.
 - **Backgrounds:** the model got all 9 potatoes on dark backgrounds right, and 16 of 17 moons
   on bright ones. A rule using only brightness gets 4 of 9 and 0 of 17.
+
+## Where the model looks
+
+Grad-CAM heatmaps show which areas pushed the model towards each answer (red = strong).
+These were made after the final test and changed nothing about the model.
+
+![Grad-CAM heatmaps for eight test images](docs/gradcam_test.jpg)
+
+These eight were picked before seeing their heatmaps. All 194 test images were also checked by eye:
+
+| Heat is | Open-licence moons | Unpublished Moon photos | Potatoes |
+|---|---|---|---|
+| on the object | 20 | 111 | 46 |
+| partly on it | 9 | 3 | 4 |
+| on the background | 1 | 0 | 0 |
+
+- **The one mistake (top left):** the "potato" heat is on the rocks. Shown only the rocks, the model
+  says potato (99.7%). With most of the rocks cropped away it leans towards Moon, but at 73% it
+  would answer "not sure", and an even tighter crop around the Moon still leans towards potato. So
+  the rocks are the main cause, but a faint Moon in a blue sky is also hard for this model.
+- **Right for partly the wrong reason:** in two photos with birds near a daytime Moon, much of the
+  heat is on the birds.
+
+**Why the background changes in training matter:** the same potatoes on black, shown to the model
+trained without those changes and to the final one.
+
+![The old model says Moon because of the black background, the final model says potato](docs/gradcam_before_after.jpg)
+
+This is an edited validation image, not a test image, chosen because it shows the difference clearly.
+
+Heatmaps are coarse (7×7 cells stretched over the image), and they show what influenced an
+answer, not proof of why. Sorting them into the table above was a judgement by eye.
+Photo credits are in [SOURCES.md](SOURCES.md).
 
 ## Validation results
 

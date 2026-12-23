@@ -2,20 +2,32 @@
 
 python scripts/gradcam.py                 # grid of varied validation images
 python scripts/gradcam.py a.jpg b.jpg     # grid of your own choice of images
+python scripts/gradcam.py --test          # every test image, on numbered pages
+python scripts/gradcam.py --readme        # the two README figures, in docs/
 Add --model <path> to inspect another saved model.
 """
 
 import argparse
+import csv
 from pathlib import Path
 
 import torch
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from model import CLASSES, DEVICE, MODEL_PATH, load_model, predict, preprocess
 from organize_data import border_brightness, is_dark, load
 from train import load_split, swapped
 
 TILE = 190
+FONT = ImageFont.load_default(size=13)
+OLD_MODEL = MODEL_PATH.with_stem("no_background_aug")
+
+# README figure: chosen before seeing any of their heatmaps. Two unpublished photos and one
+# bright potato are added by rule in readme_figures(). None are CC BY-SA.
+README_TEST = [("faint daytime Moon", "moon/open_commons_51974764"), ("Moon, dark", "moon/open_commons_143439934"),
+               ("Moon, bright", "moon/open_commons_162611353"), ("potato, dark", "potato/open_oi_14140d1b2f37a7fe"),
+               ("potatoes, dark", "potato/open_oi_1ec8d35b37cef3ba")]
+BEFORE_AFTER = "open_oi_8470c00a511818ea"   # a validation potato moved to a dark background
 
 
 def gradcam(net, img):
@@ -70,32 +82,84 @@ def pick_validation(net, threshold):
     return picks
 
 
+def draw_sheet(cells, out, columns=2):
+    """Draw (title, photo, net, threshold) cells as photo / why Moon / why potato."""
+    cell_width, row_height = 3 * TILE + 14, TILE + 40
+    sheet = Image.new("RGB", (columns * cell_width - 12, -(-len(cells) // columns) * row_height), "white")
+    draw = ImageDraw.Draw(sheet)
+    for n, (name, img, net, threshold) in enumerate(cells):
+        probs, heatmaps = gradcam(net, img)
+        x, y = (n % columns) * cell_width, (n // columns) * row_height
+        small = img.resize((TILE - 4, TILE - 4))
+        best = int(probs.argmax())
+        answer = f"says {CLASSES[best]}" if probs[best] >= threshold else f"not sure ({CLASSES[best]}?)"
+        draw.text((x + 2, y + 3), f"{name}: {answer}, {probs[best]:.0%}", fill="black", font=FONT)
+        for k, (label, tile) in enumerate((("photo", small), ("why Moon", overlay(small, heatmaps[0])),
+                                           ("why potato", overlay(small, heatmaps[1])))):
+            draw.text((x + k * TILE + 2, y + 19), label, fill="dimgray", font=FONT)
+            sheet.paste(tile, (x + k * TILE + 2, y + 36))
+    out.parent.mkdir(exist_ok=True)
+    sheet.save(out, quality=92)
+    print(f"Saved {len(cells)} images to {out}")
+
+
+def test_pages(net, columns=5, rows=8, size=150):
+    """Every test image next to the heatmap for the class the model chose."""
+    items, correct = load_split("test"), 0
+    for start in range(0, len(items), columns * rows):
+        sheet = Image.new("RGB", (columns * (2 * size + 8), rows * (size + 16)), "white")
+        draw = ImageDraw.Draw(sheet)
+        for n, (img, y, path) in enumerate(items[start:start + columns * rows]):
+            probs, heatmaps = gradcam(net, img)
+            best = int(probs.argmax())
+            correct += best == y
+            left, top = (n % columns) * (2 * size + 8), (n // columns) * (size + 16)
+            small = img.resize((size - 2, size - 2))
+            draw.text((left + 2, top), f"{start + n} {path.stem[:22]} {CLASSES[best]} {probs[best]:.2f}",
+                      fill="black" if best == y else "red")
+            sheet.paste(small, (left, top + 14))
+            sheet.paste(overlay(small, heatmaps[best]), (left + size, top + 14))
+        out = Path("results") / f"gradcam_test_{start // (columns * rows) + 1}.jpg"
+        out.parent.mkdir(exist_ok=True)
+        sheet.save(out, quality=90)
+    print(f"Saved {len(items)} test images to results/, {correct} correct")
+
+
+def readme_figures(net, threshold):
+    test = Path("data/test")
+    mine = sorted((test / "moon").glob("mine_*.jpg"))
+    with open("sources.csv", newline="", encoding="utf-8") as f:
+        free = {Path(r["file"]).stem for r in csv.DictReader(f) if r["license"].startswith(("CC0", "CC BY "))}
+    bright = next(p for p in sorted((test / "potato").glob("*.jpg"))
+                  if p.stem.removeprefix("open_") in free and not is_dark(load(p)))
+    chosen = [(name, test / f"{file}.jpg") for name, file in README_TEST]
+    chosen[3:3] = [("unpublished photo", mine[len(mine) // 3]), ("unpublished photo", mine[2 * len(mine) // 3])]
+    chosen.append(("potato, bright", bright))
+    print("README figure:", ", ".join(p.stem for _, p in chosen))
+    draw_sheet([(name, load(p), net, threshold) for name, p in chosen], Path("docs/gradcam_test.jpg"))
+
+    val = load_split("val")
+    img = swapped(val)[[p.stem for _, _, p in val].index(BEFORE_AFTER)]
+    old_net, old_threshold = load_model(OLD_MODEL)
+    draw_sheet([("Old model", img, old_net, old_threshold), ("Final model", img, net, threshold)],
+               Path("docs/gradcam_before_after.jpg"))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("images", nargs="*")
+    parser.add_argument("--test", action="store_true")
+    parser.add_argument("--readme", action="store_true")
     parser.add_argument("--model", type=Path, default=MODEL_PATH)
     args = parser.parse_args()
     net, threshold = load_model(args.model)
-    picks = [(Path(p).name, load(p)) for p in args.images] or pick_validation(net, threshold)
-
-    columns, row_height = 2, TILE + 18
-    sheet = Image.new("RGB", (columns * (3 * TILE + 14), -(-len(picks) // columns) * row_height), "white")
-    draw = ImageDraw.Draw(sheet)
-    for n, (name, img) in enumerate(picks):
-        probs, heatmaps = gradcam(net, img)
-        x, y = (n % columns) * (3 * TILE + 14), (n // columns) * row_height
-        small = img.resize((TILE - 4, TILE - 4))
-        best = int(probs.argmax())
-        answer = CLASSES[best] if probs[best] >= threshold else f"not sure ({CLASSES[best]}?)"
-        draw.text((x + 2, y + 3), f"{name[:24]} -> {answer} {probs[best]:.2f}", fill="black")
-        draw.text((x + 3 * TILE - 70, y + 3), "why potato", fill="black")
-        draw.text((x + 2 * TILE - 60, y + 3), "why Moon", fill="black")
-        for k, tile in enumerate((small, overlay(small, heatmaps[0]), overlay(small, heatmaps[1]))):
-            sheet.paste(tile, (x + k * TILE + 2, y + 18))
-    out = Path("results") / f"gradcam_{args.model.stem}.jpg"
-    out.parent.mkdir(exist_ok=True)
-    sheet.save(out, quality=92)
-    print(f"Saved {len(picks)} images to {out}")
+    if args.test:
+        return test_pages(net)
+    if args.readme:
+        return readme_figures(net, threshold)
+    picks = [(Path(p).name[:24], load(p)) for p in args.images] or pick_validation(net, threshold)
+    draw_sheet([(name, img, net, threshold) for name, img in picks],
+               Path("results") / f"gradcam_{args.model.stem}.jpg")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ sys.path.insert(0, "scripts")
 
 import gradio as gr
 
+from blur import VERY_BLURRY, blur_score
 from model import load_model, predict
 from organize_data import load
 
@@ -25,6 +26,10 @@ VERDICTS = {
                  "The model has stared into the void, and the void was vaguely round.",
                  "Science has no answer today. Do not land on it. Do not fry it."],
 }
+
+BLURRY = ["This photo is so blurry it has achieved potato status.",
+          "Photographed, apparently, by a potato.",
+          "Focus is a journey. This photo has not set off yet."]
 
 DISCLAIMER = ("*This model believes everything in the universe is either the Moon or a potato. "
               "Your cat is one of these. It will not be taking questions.*")
@@ -44,13 +49,14 @@ CREDITS = """Example photos (resized):
 
 
 def classify(path):
-    """Return the verdict text and the class probabilities for an uploaded image."""
+    """Return the verdict text, the class probabilities and the blur text for an uploaded image."""
     if path is None:   # the image was cleared
-        return "", None
+        return "", None, ""
     try:
         img = load(path)
+        blur = blur_score(path)   # separate from the model, never changes its answer
     except Exception:
-        return "## This file could not be read as an image.\nIt may still be a potato. Try a JPG or PNG.", None
+        return "## This file could not be read as an image.\nIt may still be a potato. Try a JPG or PNG.", None, ""
     img.thumbnail((512, 512))   # same preparation as in the final test
     moon, potato = predict(NET, [img])[0].tolist()
     best, confidence = ("Moon", moon) if moon >= potato else ("potato", potato)
@@ -58,7 +64,10 @@ def classify(path):
         verdict = f"## {random.choice(VERDICTS[best])}"
     else:
         verdict = f"## Not sure. {random.choice(VERDICTS['not sure'])}\nBest guess: {best}, but only {confidence:.0%} sure."
-    return verdict, {"Moon": moon, "potato": potato}
+    blur_text = f"**Blur score: {blur:.0f}** (lower is blurrier, below {VERY_BLURRY} is very blurry)"
+    if blur < VERY_BLURRY:
+        blur_text += f"\n### {random.choice(BLURRY)}"
+    return verdict, {"Moon": moon, "potato": potato}, blur_text
 
 
 # Uploaded photos are checked every 10 minutes and deleted once they are an hour old
@@ -69,10 +78,11 @@ with gr.Blocks(title="Moon or Potato?", analytics_enabled=False, delete_cache=(6
     image.preprocess = lambda file: file.path if file else None
     verdict = gr.Markdown()
     probabilities = gr.Label(label="Probabilities", num_top_classes=2, show_heading=False)
+    blur_meter = gr.Markdown()
     gr.Examples([[path] for path in EXAMPLES], image, example_labels=list(EXAMPLES.values()))
     gr.Markdown(CREDITS)
     gr.Markdown(DISCLAIMER)
-    image.change(classify, image, [verdict, probabilities], api_name="classify")
+    image.change(classify, image, [verdict, probabilities, blur_meter], api_name="classify")
 
 if __name__ == "__main__":
     # Only reachable from this computer, and no history of past uploads is kept in the browser

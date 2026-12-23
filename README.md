@@ -15,6 +15,30 @@ Upload a photo to get the Moon and potato probabilities and a dramatic verdict. 
 confidence it says it is not sure. The demo needs the trained model in `models/`, which is not
 in this repository, so build the dataset and train first (see below).
 
+### Blur meter
+
+The demo also shows a blur score, and photos scoring below 100 get an extra line, such as "This
+photo is so blurry it has achieved potato status."
+
+![A smeared Moon photo scoring 30 next to a sharp one scoring 505](docs/blurry_moon.jpg)
+
+These are unpublished photos, cropped here for display. The model says Moon for both, with 100% confidence.
+
+- **How it works:** the score is the variance of the Laplacian, which measures how sharply
+  brightness changes between neighbouring pixels. Blurry photos have few sharp changes, so they
+  score low.
+- **Measured on the subject only:** on the whole photo, a small sharp Moon in a black sky scored as
+  low as a smeared one. So the bright area is cropped, resized to 256 px and stretched to full
+  contrast first.
+- **The cutoff** was chosen by eye from 114 unpublished Moon photos. Four score below 100 (30, 46, 65 and
+  92), and the next one scores 108. Three of the four are smeared, hazy or doubled. The fourth is
+  a very small crescent that turns soft when enlarged.
+- **It never affects the answer.** It is separate from the model, which has not changed.
+- **Limits:** the score cannot tell blur from a lack of detail. Tiny or overexposed moons and very
+  smooth potatoes can also be called very blurry.
+
+### Privacy
+
 It only runs on your own computer. Temporary copies of uploads are deleted after about an hour
 while it is running.
 

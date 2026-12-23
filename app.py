@@ -9,27 +9,12 @@ sys.path.insert(0, "scripts")
 
 import gradio as gr
 
+import verdicts
 from blur import VERY_BLURRY, blur_score
 from model import load_model, predict
 from organize_data import load
 
 NET, THRESHOLD = load_model()
-
-VERDICTS = {
-    "Moon": ["Behold! The Moon. Tides rise, wolves howl, and no butter is required.",
-             "It is the Moon. Astronauts have walked on it. Nobody has mashed it.",
-             "The Moon! 384,000&nbsp;km away and still not returning anyone's calls."],
-    "potato": ["This is a potato. One small step for man, one giant leap for mash.",
-               "Potato. Humble. Starchy. Controls no tides whatsoever.",
-               "The prophecy was true: it is a potato. Fetch the butter."],
-    "not sure": ["The council is divided. It could be the Moon. It could be lunch.",
-                 "The model has stared into the void, and the void was vaguely round.",
-                 "Science has no answer today. Do not land on it. Do not fry it."],
-}
-
-BLURRY = ["This photo is so blurry it has achieved potato status.",
-          "Photographed, apparently, by a potato.",
-          "Focus is a journey. This photo has not set off yet."]
 
 DISCLAIMER = ("This model believes everything in the universe is either the Moon or a potato. "
               "Your cat is one of these. It will not be taking questions.")
@@ -44,7 +29,7 @@ def result_html(title, note="", probabilities=None, blur=None):
         parts.append(f"<div class='bar'><span>{name}</span><i><b style='width:{p:.1%}'></b></i>"
                      f"<span class='value'>{p:.0%}</span></div>")
     if blur is not None:
-        extra = f"<strong>{random.choice(BLURRY)}</strong><br>" if blur < VERY_BLURRY else ""
+        extra = f"<strong>{random.choice(verdicts.VERY_BLURRY)}</strong><br>" if blur < VERY_BLURRY else ""
         parts.append(f"<p class='blur'>{extra}Blur score {blur:.0f}. Below {VERY_BLURRY} is very blurry.</p>")
     return f"<div class='result' aria-live='polite'>{''.join(parts)}</div>"
 
@@ -63,10 +48,10 @@ def classify(path):
     moon, potato = predict(NET, [img])[0].tolist()
     best, confidence = ("Moon", moon) if moon >= potato else ("potato", potato)
     if confidence >= THRESHOLD:
-        title, note = random.choice(VERDICTS[best]), ""
+        title, note = random.choice(verdicts.MOON if best == "Moon" else verdicts.POTATO), ""
     else:
-        title = f"Not sure. {random.choice(VERDICTS['not sure'])}"
-        note = f"Best guess: {best}, but only {confidence:.0%} sure."
+        title = random.choice(verdicts.NOT_SURE)
+        note = f"Not sure. Best guess: {best}, but only {confidence:.0%} sure."
     return result_html(title, note, {"Moon": moon, "Potato": potato}, blur)
 
 

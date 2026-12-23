@@ -3,7 +3,7 @@
 A funny image classifier: upload a photo, and it decides whether it's the Moon or a
 potato, with a confidence score and a dramatic verdict. Built with Python and PyTorch.
 
-**Status:** the dataset and a trained model are done. The final test and the web demo are not.
+**Status:** the dataset, model and final test are done. The web demo is not.
 
 ## Build the dataset
 
@@ -26,14 +26,36 @@ Check those by eye and add bad ones to `rejected.txt`.
 python scripts/train.py                       # saves models/moon_or_potato.pt
 python scripts/train.py --no-background-aug   # comparison model
 python scripts/gradcam.py                     # heatmaps in results/
+python scripts/evaluate.py --split val        # full report on the validation set
 ```
 
 The model is a ResNet18 pretrained on ImageNet and fine-tuned on the training images.
 It uses the Mac GPU (`mps`) when available. Below 80% confidence it answers "not sure".
 
+## Final test results
+
+The test set was used once, with the model and the 80% threshold fixed beforehand.
+**193 of 194 images were correct.** Full report: [TEST_RESULTS.md](TEST_RESULTS.md).
+
+| Truth | said Moon | said potato | not sure | Recall | 95% range |
+|---|---|---|---|---|---|
+| Open-licence moons (30) | 29 | 1 | 0 | 96.7% | 83% to 99% |
+| Unpublished Moon photos (114) | 114 | 0 | 0 | 100% | 97% to 100% |
+| Potatoes (50) | 0 | 50 | 0 | 100% | 93% to 100% |
+
+| Class | Precision | Recall |
+|---|---|---|
+| Moon | 100% (143/143) | 99.3% (143/144) |
+| Potato | 98.0% (50/51) | 100% (50/50) |
+
+- **The one mistake** is a faint daytime Moon beside a large wall of brown, rounded rocks. The
+  model said potato with 99% confidence, so the "not sure" threshold did not catch it.
+- **Backgrounds:** the model got all 9 potatoes on dark backgrounds right, and 16 of 17 moons
+  on bright ones. A rule using only brightness gets 4 of 9 and 0 of 17.
+
 ## Validation results
 
-These are **not** final results: the test set has not been used yet.
+These images helped choose the model, so the test results above are the ones to trust.
 
 | Recall on 50 moons / 50 potatoes | Normal | Backgrounds swapped |
 |---|---|---|
@@ -69,14 +91,19 @@ Sources and licences are in [SOURCES.md](SOURCES.md).
 
 - **Background shortcut:** most Moon photos are dark and most potato photos are not. The
   dataset includes daytime moons and potatoes on dark backgrounds, and training swaps
-  backgrounds artificially. The swap test uses the same kind of edits, so it is optimistic:
-  validation has only 4 real potatoes on dark and 8 real moons on bright backgrounds.
+  backgrounds artificially. The test results suggest this works, but only 9 test potatoes
+  are on dark backgrounds and 17 test moons on bright ones.
 - **No "neither" answer:** the model only knows two classes and leans towards Moon. It calls
   a plain blue or grey image "Moon" with 99% confidence.
-- **Small validation set:** one mistake is 2 points, and the saved model was chosen using
-  these same images, so expect the test result to be lower.
+- **Confident mistakes:** "not sure" was never used on the test set, and the one wrong answer
+  had 99% confidence. High confidence does not mean the answer is right.
+- **Class mix:** the test has 144 moons and 50 potatoes, which makes Moon precision look better
+  and potato precision look worse than an even mix would.
 - **Object size:** potatoes from Open Images are cropped tightly, while moons are often
   small in the frame. The model could learn size instead of the object.
-- **Unpublished photos:** they come from one camera, and some are near-identical shots from the same
-  night, so they count for less than 114 independent photos.
+- **Unpublished photos:** they come from one camera, about 15 are close to repeats of another, and 112
+  of 114 have dark backgrounds. The 95% range for that group is therefore a bit too narrow,
+  and it says little about daytime moons.
+- **Test images were seen by eye** while sorting the dataset, but the model was only run on
+  them once.
 - The training set is small, and has fewer potatoes than the 200 planned.

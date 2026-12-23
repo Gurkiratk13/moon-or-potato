@@ -19,19 +19,6 @@ NET, THRESHOLD = load_model()
 DISCLAIMER = ("This model believes everything in the universe is either the Moon or a potato. "
               "Your cat is one of these. It will not be taking questions.")
 
-EXAMPLES = {
-    "examples/moon_over_hill.jpg": "Moon over a hill",
-    "examples/dark_potatoes.jpg": "Potatoes in the dark",
-    "examples/knobbly_potato.jpg": "Knobbly potato",
-    "examples/the_one_that_fooled_it.jpg": "The one that fooled it",
-}
-
-CREDITS = """Example photos, resized:
-[Moon over a hill](https://commons.wikimedia.org/wiki/File:Puesta_de_luna_llena_en_un_cerro_de_Jes%C3%BAs_Mar%C3%ADa,_Aguascalientes_05.jpg) by Luisalvaz, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0) ·
-[Potatoes in the dark](https://www.flickr.com/photos/realsmiley/3966434835) by Matthias Rhomberg, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) ·
-[Knobbly potato](https://commons.wikimedia.org/wiki/File:Potato_with_green_spot_and_growing_potato_sprout.jpg) by Rollcloud, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) ·
-[The one that fooled it](https://commons.wikimedia.org/wiki/File:Moon_rise_over_the_Mojave_-_panoramio.jpg) by Zzyzx, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0)"""
-
 
 def result_html(title, note="", probabilities=None, blur=None):
     """The result area: a large verdict, then quiet bars and small print."""
@@ -82,7 +69,7 @@ COLOURS = {
     "body_text_color": ("#1d1d1f", "#f5f5f7"),
     "body_text_color_subdued": ("#6e6e73", "#98989d"),
     "background_fill_primary": ("#ffffff", "#1c1c1e"),      # the card
-    "background_fill_secondary": ("#e8e8ed", "#2c2c2e"),    # pills and empty bars
+    "background_fill_secondary": ("#e8e8ed", "#2c2c2e"),    # empty bars
     "border_color_primary": ("#d2d2d7", "#48484a"),         # the dashed upload border
     "block_background_fill": ("transparent", "transparent"),
     "block_border_width": ("0px", "0px"),
@@ -133,15 +120,8 @@ CSS = """
 .result .bar .value { text-align: right; font-variant-numeric: tabular-nums; }
 .result .blur { font-size: 13px; line-height: 1.5; color: var(--body-text-color-subdued); margin: 20px 0 0; text-wrap: balance; }
 
-#examples { margin-top: 40px; }
-#examples .label { display: none; }
-#examples .gallery { justify-content: center; gap: 8px; }
-#examples .gallery-item { border: 0; border-radius: 980px; padding: 8px 14px; box-shadow: none; background: var(--background-fill-secondary); }
-#examples .gallery-item * { padding: 0; font-size: 14px; line-height: 1.4; color: #007AFF; }
-
 #small-print { text-align: center; margin-top: 40px; }
 #small-print p { font-size: 12px; line-height: 1.6; color: var(--body-text-color-subdued); margin: 0 0 10px; text-wrap: balance; }
-#small-print a { font-size: 12px; color: #007AFF; text-decoration: none; }
 """
 
 
@@ -154,9 +134,7 @@ with gr.Blocks(title="Moon or Potato?", analytics_enabled=False, delete_cache=(6
     # Pass the uploaded file on unopened, so classify() can answer unreadable files politely
     image.preprocess = lambda file: file.path if file else None
     result = gr.HTML()
-    with gr.Column(elem_id="examples"):
-        gr.Examples([[path] for path in EXAMPLES], image, example_labels=list(EXAMPLES.values()))
-    gr.Markdown(f"{DISCLAIMER}\n\n{CREDITS}", elem_id="small-print")
+    gr.Markdown(DISCLAIMER, elem_id="small-print")
     image.change(classify, image, result, api_name="classify", show_progress="hidden")
 
 if __name__ == "__main__":

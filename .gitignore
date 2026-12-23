@@ -5,3 +5,7 @@ __pycache__/
 # Images stay out of git (including unpublished photos)
 raw/
 data/
+
+# Trained models and generated figures (figures contain other people's photos)
+models/
+results/

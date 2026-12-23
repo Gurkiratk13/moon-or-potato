@@ -47,12 +47,15 @@ def fingerprint(img):
     return [v / length for v in centred]
 
 
-def is_dark(img):
-    """True if the outer 10% border of the image is dark on average."""
+def border_brightness(img):
+    """Mean brightness (0-255) of the outer 10% border of the image."""
     small = img.convert("L").resize((50, 50))
     small.paste(0, (5, 5, 45, 45))                       # blank out the middle
-    border_mean = ImageStat.Stat(small).sum[0] / (50 * 50 - 40 * 40)
-    return border_mean < DARK
+    return ImageStat.Stat(small).sum[0] / (50 * 50 - 40 * 40)
+
+
+def is_dark(img):
+    return border_brightness(img) < DARK
 
 
 def load_rejected():

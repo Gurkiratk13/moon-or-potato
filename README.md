@@ -3,7 +3,7 @@
 A funny image classifier: upload a photo, and it decides whether it's the Moon or a
 potato, with a confidence score and a dramatic verdict. Built with Python and PyTorch.
 
-**Status:** finished, with a web demo that runs locally. It is not hosted online yet.
+**Status:** finished, with a local Gradio demo and a browser version that is not published yet.
 
 ## Run the demo
 
@@ -44,6 +44,42 @@ while it is running.
 
 > This model believes everything in the universe is either the Moon or a potato. Your cat is one
 > of these. It will not be taking questions.
+
+## Browser version
+
+`web/` is a static page (React, TypeScript and Vite) that runs the same model in the browser with
+onnxruntime-web. Photos never leave the visitor's device. GitHub Actions builds it and publishes it
+on GitHub Pages.
+
+```bash
+cd web
+npm install
+npm run dev       # then open the address it prints
+```
+
+The exported model is in this repository, so this works without training. The messages come from
+`verdicts.py`, as in the Gradio demo.
+
+To export the model again after training, run `pip install -r requirements-export.txt` and
+`python scripts/export_web.py`.
+
+**Does it match Python?** Compared on the 100 validation photos and four test photos already shown in
+this README, using Chrome:
+
+| Check | Photos | Same answer | Largest difference |
+|---|---|---|---|
+| ONNX and PyTorch, both in Python | 104 | 104 | 0.000003 in probability |
+| Browser and PyTorch | 104 | 104 | 0.0007 in probability |
+| Blur score, browser and Python | 218, including 114 unpublished | 218 on the same side of the cutoff | 1.9% |
+
+`web/check.html` repeats the browser comparison during development. It needs the dataset.
+
+**Limits**
+- The first visit downloads about 45 MB for the model and 4 to 15 MB for the runtime. After that the
+  browser normally keeps them.
+- Only Chrome was compared with Python. Other browsers may decode photos slightly differently.
+- Transparent images can get a different blur score than in Python.
+- 16-bit greyscale images work here, but the Gradio demo turns them white and answers wrongly.
 
 ## Build the dataset
 

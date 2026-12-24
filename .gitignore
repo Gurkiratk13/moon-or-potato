@@ -9,3 +9,8 @@ data/
 # Trained models and generated figures (figures contain other people's photos)
 models/
 results/
+
+# Web page: packages, build output and the file made from verdicts.py
+web/node_modules/
+web/dist/
+web/src/verdicts.json

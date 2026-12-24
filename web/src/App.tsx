@@ -1,3 +1,5 @@
+// The page itself: title, upload card, verdict, bars and small print.
+
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { blurScore } from "./blur";
 import { decode } from "./image";
@@ -5,19 +7,45 @@ import { loadModel, predictMoon } from "./model";
 import settings from "./settings.json";
 import verdicts from "./verdicts.json";
 
+/** Everything shown under the photo. A question mark means that part can be missing. */
 interface Result {
-  title: string;
-  note?: string;
-  moon?: number;
+  title: string; // the big verdict
+  note?: string; // the grey line below it
+  moon?: number; // the probability of the Moon, from 0 to 1
   blurLine?: string;
 }
 
 const model = loadModel(); // starts downloading as soon as the page opens
-const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
-const percent = (p: number) => `${Math.round(p * 100)}%`;
 
-/** Decode the photo, score its blur, ask the model and choose the messages. */
+/**
+ * Pick a random message.
+ *
+ * @param list The messages to choose from.
+ * @returns One of them.
+ */
+function pick(list: string[]): string {
+  const position = Math.floor(Math.random() * list.length);
+  return list[position];
+}
+
+/**
+ * Write a probability as a percentage.
+ *
+ * @param p A number from 0 to 1.
+ * @returns Text such as "72%".
+ */
+function percent(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
+/**
+ * Open the photo, measure its blur, ask the model and choose the messages.
+ *
+ * @param file The file the visitor chose.
+ * @returns What to show on the page.
+ */
 async function classify(file: File): Promise<Result> {
+  // 1. Open the photo and measure how blurry it is
   let img, blur;
   try {
     img = await decode(file);
@@ -28,23 +56,38 @@ async function classify(file: File): Promise<Result> {
       note: "It may still be a potato. Try a JPG or PNG.",
     };
   }
+
+  // 2. Ask the model. It may still be downloading, so wait for it first
   const moon = await predictMoon(await model, img);
   const isMoon = moon >= 0.5;
   const confidence = Math.max(moon, 1 - moon);
-  const sure = confidence >= settings.threshold;
-  return {
-    title: pick(!sure ? verdicts.notSure : isMoon ? verdicts.moon : verdicts.potato),
-    note: sure
-      ? undefined
-      : `Not sure. Best guess: ${isMoon ? "Moon" : "potato"}, but only ${percent(confidence)} sure.`,
-    moon,
-    blurLine:
-      blur < settings.veryBlurry
-        ? `${pick(verdicts.veryBlurry)} Blur score ${blur.toFixed(0)}.`
-        : `Blur score ${blur.toFixed(0)} (below ${settings.veryBlurry} is very blurry)`,
-  };
+
+  // 3. Choose the verdict
+  let title: string;
+  let note: string | undefined;
+  if (confidence < settings.threshold) {
+    title = pick(verdicts.notSure);
+    note = `Not sure. Best guess: ${isMoon ? "Moon" : "potato"}, but only ${percent(confidence)} sure.`;
+  } else if (isMoon) {
+    title = pick(verdicts.moon);
+  } else {
+    title = pick(verdicts.potato);
+  }
+
+  // 4. Choose the blur line
+  let blurLine = `Blur score ${blur.toFixed(0)} (below ${settings.veryBlurry} is very blurry)`;
+  if (blur < settings.veryBlurry) {
+    blurLine = `${pick(verdicts.veryBlurry)} Blur score ${blur.toFixed(0)}.`;
+  }
+  return { title, note, moon, blurLine };
 }
 
+/**
+ * One probability bar.
+ *
+ * @param label The name in front of the bar.
+ * @param value How full the bar is, from 0 to 1.
+ */
 function Bar({ label, value }: { label: string; value: number }) {
   return (
     <div className="bar">
@@ -57,21 +100,35 @@ function Bar({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** The whole page. React runs this again whenever something on the page changes. */
 export default function App() {
+  // "State" is what the page remembers. Changing it redraws the page
   const [modelState, setModelState] = useState<"loading" | "ready" | "failed">("loading");
   const [photo, setPhoto] = useState<string>(); // address of the photo shown in the card
   const [result, setResult] = useState<Result>();
   const input = useRef<HTMLInputElement>(null);
   const latest = useRef(0); // so a slow answer never replaces a newer one
 
+  // Find out when the model has finished downloading
   useEffect(() => {
     model.then(
       () => setModelState("ready"),
       () => setModelState("failed"),
     );
   }, []);
-  useEffect(() => () => void (photo && URL.revokeObjectURL(photo)), [photo]);
 
+  // Free the memory of the previous photo when a new one is shown
+  useEffect(() => {
+    return () => {
+      if (photo) URL.revokeObjectURL(photo);
+    };
+  }, [photo]);
+
+  /**
+   * Show a photo and its verdict, or clear the page.
+   *
+   * @param file The chosen photo. Leave it out to clear the page.
+   */
   async function choose(file?: File) {
     const turn = ++latest.current;
     setResult(undefined);
@@ -86,13 +143,21 @@ export default function App() {
     }
   }
 
+  /**
+   * Handle a photo that is dropped anywhere on the page.
+   *
+   * @param event What was dropped, as reported by the browser.
+   */
   function drop(event: DragEvent) {
-    event.preventDefault();
-    if (event.dataTransfer.files[0]) choose(event.dataTransfer.files[0]);
+    event.preventDefault(); // otherwise the browser would open the photo itself
+    const file = event.dataTransfer.files[0];
+    if (file) choose(file);
   }
 
+  // Files that are not images have a message but no probability
   const unreadable = result && result.moon === undefined;
 
+  // What the page looks like. The parts in { } are filled in by the code above
   return (
     <main onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <header>

@@ -26,14 +26,29 @@ preprocess = v2.Compose([
 
 
 def build_model(pretrained=True):
-    """ResNet18 with a new two-class output layer."""
+    """Create the network: a ready-made ResNet18 with a new last layer for our two classes.
+
+    Args:
+        pretrained: True to start from what ResNet18 already learned on millions of photos,
+            False to start empty (used when our own trained weights are loaded afterwards).
+
+    Returns:
+        The network. Its last layer gives two scores: one for Moon, one for potato.
+    """
     net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
     net.fc = nn.Linear(net.fc.in_features, len(CLASSES))
     return net
 
 
 def load_model(path=MODEL_PATH):
-    """Return the trained model (ready for prediction) and its 'not sure' threshold."""
+    """Load the trained model from disk, ready to make predictions.
+
+    Args:
+        path: The saved model file.
+
+    Returns:
+        Two things: the network, and the "not sure" threshold (0.8) saved with it.
+    """
     saved = torch.load(path, map_location="cpu", weights_only=True)
     net = build_model(pretrained=False)
     net.load_state_dict(saved["weights"])
@@ -42,6 +57,21 @@ def load_model(path=MODEL_PATH):
 
 @torch.no_grad()
 def predict(net, images):
-    """Class probabilities for a list of PIL images, as a CPU tensor [n, 2]."""
-    batches = [torch.stack([preprocess(i) for i in images[k:k + 32]]) for k in range(0, len(images), 32)]
-    return torch.cat([net(b.to(DEVICE)).softmax(1).cpu() for b in batches])
+    """Ask the model about one or more images.
+
+    Args:
+        net: The trained network.
+        images: A list of images opened with Pillow.
+
+    Returns:
+        A table with one row per image and two columns: the Moon and potato probabilities.
+    """
+    all_probabilities = []
+    # Look at 32 images at a time, so the memory does not fill up
+    for start in range(0, len(images), 32):
+        group = images[start:start + 32]
+        batch = torch.stack([preprocess(img) for img in group]).to(DEVICE)
+        scores = net(batch)
+        probabilities = scores.softmax(1)     # turn raw scores into numbers that add up to 1
+        all_probabilities.append(probabilities.cpu())
+    return torch.cat(all_probabilities)

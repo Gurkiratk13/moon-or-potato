@@ -63,7 +63,15 @@ random.seed(42)
 
 
 def get(url, **kwargs):
-    """GET with a polite pause, waiting longer if the server asks us to."""
+    """Ask a website for something, politely: with a short pause, and a longer one if the site asks for it.
+
+    Args:
+        url: The address.
+        **kwargs: Extra options for the request.
+
+    Returns:
+        The website's answer. After five failed attempts it gives up with an error.
+    """
     pause = 1.5 if "wikimedia.org" in url else 0.3  # Wikimedia has strict limits
     for attempt in range(5):
         time.sleep(pause)
@@ -82,12 +90,28 @@ def get(url, **kwargs):
 
 
 def clean(text):
-    """Strip HTML tags and extra whitespace from a metadata field."""
+    """Tidy up a piece of text from a website: remove HTML tags and extra spaces.
+
+    Args:
+        text: The text, which may be empty.
+
+    Returns:
+        The clean text.
+    """
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", text or "")).split())
 
 
 def save(url, path, box=None):
-    """Download, optionally crop to a relative (x0, y0, x1, y1) box, shrink, save as JPEG."""
+    """Download one image, shrink it and save it as a JPEG.
+
+    Args:
+        url: The address of the image.
+        path: Where to save it.
+        box: Optional part to cut out, as (left, top, right, bottom), each from 0 to 1.
+
+    Returns:
+        True if it was saved, False if the cut-out part was too small to be useful.
+    """
     img = Image.open(io.BytesIO(get(url).content))
     img = ImageOps.exif_transpose(img).convert("RGB")
     if box:
@@ -103,7 +127,14 @@ def save(url, path, box=None):
 # --- Each function below yields (sources.csv row, crop box or None) -----------
 
 def commons(label):
-    """Openly licensed photos from Wikimedia Commons categories."""
+    """Find openly licensed photos on Wikimedia Commons.
+
+    Args:
+        label: "moon" or "potato".
+
+    Yields:
+        For each photo, a row for sources.csv, and None because these photos are not cropped.
+    """
     seen, per_author = set(), Counter()
     for category, limit in COMMONS[label].items():
         params = {"action": "query", "format": "json", "generator": "categorymembers",
@@ -142,7 +173,11 @@ def commons(label):
 
 
 def nasa():
-    """Moon photos from the NASA Image Library, skipping third-party copyright."""
+    """Find Moon photos in the NASA Image Library, skipping photos that mention someone else's copyright.
+
+    Yields:
+        For each photo, a row for sources.csv, and None because these photos are not cropped.
+    """
     seen = set()
     for query, limit in NASA_QUERIES.items():
         data = get("https://images-api.nasa.gov/search",
@@ -175,7 +210,15 @@ def nasa():
 
 
 def stream_rows(url, keep):
-    """Stream a big CSV and return only the rows where keep(line) is true."""
+    """Read a huge online table piece by piece, keeping only the rows we need.
+
+    Args:
+        url: The address of the table (a CSV file).
+        keep: A function that says True for the lines to keep.
+
+    Returns:
+        The kept rows, each as a dictionary.
+    """
     with session.get(url, stream=True, timeout=120) as r:
         r.raise_for_status()
         lines = r.iter_lines(chunk_size=1 << 20)  # bytes: faster for multi-GB files
@@ -185,7 +228,14 @@ def stream_rows(url, keep):
 
 
 def open_images(split):
-    """Open Images photos, cropped to the largest labelled potato box."""
+    """Find potato photos in the Open Images collection, where people have drawn boxes around objects.
+
+    Args:
+        split: Which part of the collection to search: "validation", "test" or "train".
+
+    Yields:
+        For each photo, a row for sources.csv, and the largest potato box to crop to.
+    """
     best = {}
     for b in stream_rows(OI_BOXES[split], lambda line: f",{OI_POTATO},".encode() in line):
         if b["IsDepiction"] == "1":  # a drawing, not a real potato
@@ -204,6 +254,11 @@ def open_images(split):
 
 
 def read_sources():
+    """Read the list of photos downloaded so far.
+
+    Returns:
+        A dictionary with one row per file name. It is empty if sources.csv does not exist yet.
+    """
     if not SOURCES.exists():
         return {}
     with SOURCES.open(newline="", encoding="utf-8") as f:
@@ -211,6 +266,7 @@ def read_sources():
 
 
 def main():
+    """Run the download jobs one by one and update sources.csv after each."""
     rows = read_sources()
     jobs = {"commons-moon": lambda: commons("moon"), "commons-potato": lambda: commons("potato"),
             "nasa": nasa, "oi-validation": lambda: open_images("validation"),
@@ -218,7 +274,14 @@ def main():
     # Optionally name jobs on the command line, e.g. "python scripts/download_images.py nasa"
     for name in sys.argv[1:] or jobs:
         def fetch(job):
-            """Return 'new', 'failed' or 'skipped' for one image."""
+            """Download one image, unless we already have it.
+
+            Args:
+                job: The row for sources.csv, and the box to crop to (or None).
+
+            Returns:
+                "new", "failed" or "skipped".
+            """
             row, box = job
             path = RAW / row["file"]
             path.parent.mkdir(parents=True, exist_ok=True)

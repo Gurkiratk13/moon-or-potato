@@ -1,7 +1,10 @@
+// Settings for Vite, the tool that runs the page during development and builds the final version.
+
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// The main project folder: one level above web/
 const project = resolve(import.meta.dirname, "..");
 
 export default defineConfig(({ command }) => ({

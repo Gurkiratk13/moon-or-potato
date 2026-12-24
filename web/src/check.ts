@@ -7,10 +7,28 @@ import { loadModel, predictMoon } from "./model";
 import settings from "./settings.json";
 
 declare const __PROJECT__: string;
-const read = (path: string) => fetch(encodeURI(`/@fs${__PROJECT__}/${path}`));
 
-const answer = (moon: number) =>
-  Math.max(moon, 1 - moon) < settings.threshold ? "not sure" : moon >= 0.5 ? "moon" : "potato";
+/**
+ * Read a file from the project folder.
+ *
+ * @param path The file, relative to the project folder.
+ * @returns The file's contents, as a web response.
+ */
+function read(path: string): Promise<Response> {
+  return fetch(encodeURI(`/@fs${__PROJECT__}/${path}`));
+}
+
+/**
+ * Turn a probability into what the page would say.
+ *
+ * @param moon The probability of the Moon, from 0 to 1.
+ * @returns "moon", "potato" or "not sure".
+ */
+function answer(moon: number): string {
+  const confidence = Math.max(moon, 1 - moon);
+  if (confidence < settings.threshold) return "not sure";
+  return moon >= 0.5 ? "moon" : "potato";
+}
 
 const out = document.querySelector("#out")!;
 // Optional: /check.html?part=0&parts=3 checks a third of the photos, to run several tabs side by side
@@ -25,12 +43,15 @@ const problems: string[] = [];
 
 for (const { path, moon, blur } of photos) {
   const img = await decode(await (await read(path)).blob());
+
+  // Is the blur score within 2% of Python's, and on the same side of the limit?
   const score = blurScore(img);
   const blurError = Math.abs(score - blur) / blur;
   worst.blur = Math.max(worst.blur, blurError);
   const sameSide = score < settings.veryBlurry === blur < settings.veryBlurry;
   if (blurError > 0.02 || !sameSide) problems.push(`${path}: blur ${score.toFixed(2)}, Python ${blur.toFixed(2)}`);
 
+  // Is the probability within 0.01 of Python's, with the same answer?
   if (moon !== undefined) {
     const p = await predictMoon(model, img);
     predictions++;
@@ -40,6 +61,8 @@ for (const { path, moon, blur } of photos) {
     }
   }
 }
+
+// Show the summary on the page
 out.textContent = [
   problems.length ? "PROBLEMS" : "ALL MATCH",
   `${predictions} predictions, largest probability difference ${worst.probability.toFixed(5)}`,

@@ -1,5 +1,6 @@
-"""The messages shown in the demo. One is picked at random each time, so edit, add or remove freely."""
+"""The messages shown in the demo. One is picked at random each time."""
 
+# Shown when the model says Moon
 MOON = [
     "The Moon! 384,000 km away and still not returning anyone's calls.",
     "It's the Moon. It has been there for 4.5 billion years, and it is not impressed.",
@@ -13,6 +14,7 @@ MOON = [
     "Moon. 100% cheese-free, despite the rumors.",
 ]
 
+# Shown when the model says potato
 POTATO = [
     "The prophecy was true: it is a potato. Fetch the butter.",
     "Potato confirmed. It has never orbited anything, and it never will.",

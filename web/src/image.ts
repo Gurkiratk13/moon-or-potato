@@ -1,6 +1,7 @@
 // Image preparation that copies the Python pipeline. Browsers resize differently from Pillow,
 // so the resizing here follows Pillow's own method, including its rounding.
 
+/** An image as a long list of numbers: the colour values of every pixel, row by row. */
 export interface Pixels {
   width: number;
   height: number;
@@ -10,7 +11,13 @@ export interface Pixels {
 
 const STRIP = 512; // rows read at a time, because iPhones cannot use one canvas for a very large photo
 
-/** Decode an image file, turned upright, as RGB. Throws if it is not an image. */
+/**
+ * Open an image file and read its pixels.
+ *
+ * @param file The file the visitor chose.
+ * @returns The pixels: upright and in colour.
+ * @throws If the file is not an image the browser can read.
+ */
 export async function decode(file: Blob): Promise<Pixels> {
   // Pillow ignores colour profiles, so the browser must not apply them either
   const bitmap = await createImageBitmap(file, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
@@ -20,6 +27,8 @@ export async function decode(file: Blob): Promise<Pixels> {
   canvas.height = Math.min(STRIP, height);
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.globalCompositeOperation = "copy"; // replace the previous strip, also where it is transparent
+
+  // The canvas gives 4 numbers per pixel: red, green, blue and transparency. We keep the first three
   const data = new Uint8ClampedArray(width * height * 3);
   for (let top = 0, j = 0; top < height; top += STRIP) {
     const rows = Math.min(STRIP, height - top);
@@ -35,7 +44,13 @@ export async function decode(file: Blob): Promise<Pixels> {
   return { width, height, channels: 3, data };
 }
 
-/** Pillow's convert("L"). */
+/**
+ * Turn a colour image into greyscale, like Pillow's convert("L").
+ * Green counts most and blue least, because that is how bright they look to our eyes.
+ *
+ * @param img A colour image.
+ * @returns The same image in shades of grey.
+ */
 export function toGrey({ width, height, data }: Pixels): Pixels {
   const grey = new Uint8ClampedArray(width * height);
   for (let i = 0, j = 0; i < grey.length; i++, j += 3) {
@@ -44,14 +59,18 @@ export function toGrey({ width, height, data }: Pixels): Pixels {
   return { width, height, channels: 1, data: grey };
 }
 
+/** A resizing method: how much each nearby pixel counts towards a new pixel. */
 interface Filter {
-  support: number;
-  weight: (x: number) => number;
+  support: number; // how many pixels away still count
+  weight: (x: number) => number; // how much a pixel at distance x counts
 }
 
+/** A wave that fades out with distance. The Lanczos method is built from it. */
 const sinc = (x: number) => (x === 0 ? 1 : Math.sin(x * Math.PI) / (x * Math.PI));
 
+/** Simple and fast: the closer a pixel, the more it counts. */
 export const BILINEAR: Filter = { support: 1, weight: (x) => Math.max(0, 1 - Math.abs(x)) };
+/** Smoother than bilinear. Pillow's thumbnail() uses it. */
 export const BICUBIC: Filter = {
   support: 2,
   weight: (x) => {
@@ -61,11 +80,21 @@ export const BICUBIC: Filter = {
     return 0;
   },
 };
+/** The sharpest of the three. */
 export const LANCZOS: Filter = { support: 3, weight: (x) => (x >= -3 && x < 3 ? sinc(x) * sinc(x / 3) : 0) };
 
 const ONE = 1 << 22; // Pillow stores the weights as whole numbers with 22 fractional bits
 
-/** Resample one direction. `span` is how much of the input (in pixels) is covered. */
+/**
+ * Resize an image in one direction only: its width or its height.
+ *
+ * @param img The image.
+ * @param size The new width or height.
+ * @param span How many pixels of the old image are covered.
+ * @param filter The resizing method.
+ * @param horizontal True to change the width, false to change the height.
+ * @returns The resized image.
+ */
 function resample(img: Pixels, size: number, span: number, filter: Filter, horizontal: boolean): Pixels {
   const { channels, data } = img;
   const inSize = horizontal ? img.width : img.height;
@@ -78,6 +107,7 @@ function resample(img: Pixels, size: number, span: number, filter: Filter, horiz
   const support = filter.support * filterScale;
 
   for (let o = 0; o < size; o++) {
+    // Which old pixels contribute to new pixel number o, and how much does each count?
     const centre = (o + 0.5) * scale;
     const first = Math.max(0, Math.trunc(centre - support + 0.5));
     const count = Math.min(inSize, Math.trunc(centre + support + 0.5)) - first;
@@ -85,6 +115,8 @@ function resample(img: Pixels, size: number, span: number, filter: Filter, horiz
     const total = exact.reduce((a, b) => a + b, 0);
     const weights = exact.map((w) => Math.trunc((w / total) * ONE + (w < 0 ? -0.5 : 0.5)));
 
+
+    // Add them up for every line and every colour
     const lines = horizontal ? height : width;
     for (let line = 0; line < lines; line++) {
       const from = (horizontal ? line * img.width + first : first * img.width + line) * channels;
@@ -99,7 +131,14 @@ function resample(img: Pixels, size: number, span: number, filter: Filter, horiz
   return { width, height, channels, data: out };
 }
 
-/** Pillow's reduce(): average whole blocks of pixels. */
+/**
+ * Make a very large image smaller by averaging whole blocks of pixels, like Pillow's reduce().
+ *
+ * @param img The image.
+ * @param fx The width of a block.
+ * @param fy The height of a block.
+ * @returns An image fx times narrower and fy times lower.
+ */
 function reduce(img: Pixels, fx: number, fy: number): Pixels {
   const { channels, data } = img;
   const width = Math.ceil(img.width / fx);
@@ -122,7 +161,16 @@ function reduce(img: Pixels, fx: number, fy: number): Pixels {
   return { width, height, channels, data: out };
 }
 
-/** Pillow's resize(). With `gap`, large images are first reduced by whole blocks, as thumbnail() does. */
+/**
+ * Resize an image, like Pillow's resize().
+ *
+ * @param img The image.
+ * @param width The new width.
+ * @param height The new height.
+ * @param filter The resizing method.
+ * @param gap If set, very large images are first reduced in whole blocks, as thumbnail() does.
+ * @returns The resized image.
+ */
 export function resize(img: Pixels, width: number, height: number, filter: Filter, gap = 0): Pixels {
   let spanX = img.width;
   let spanY = img.height;
@@ -140,16 +188,27 @@ export function resize(img: Pixels, width: number, height: number, filter: Filte
   return img;
 }
 
-/** Pillow's thumbnail((max, max)): shrink to fit, never enlarge. */
+/**
+ * Shrink an image to fit in a square without changing its shape, like Pillow's thumbnail().
+ * Smaller images stay as they are.
+ *
+ * @param img The image.
+ * @param max The longest side allowed.
+ * @returns The image, at most max pixels wide and high.
+ */
 export function thumbnail(img: Pixels, max: number): Pixels {
   const { width, height } = img;
   if (width <= max && height <= max) return img;
   const aspect = width / height;
+  // Of the two whole numbers around n, take the one that keeps the shape best
   const closest = (n: number, error: (n: number) => number) => {
     const [low, high] = [Math.floor(n), Math.ceil(n)];
     return Math.max(1, error(high) < error(low) ? high : low);
   };
-  return aspect <= 1
-    ? resize(img, closest(max * aspect, (n) => Math.abs(aspect - n / max)), max, BICUBIC, 2)
-    : resize(img, max, closest(max / aspect, (n) => (n === 0 ? 0 : Math.abs(aspect - max / n))), BICUBIC, 2);
+  if (aspect <= 1) {
+    const newWidth = closest(max * aspect, (n) => Math.abs(aspect - n / max));
+    return resize(img, newWidth, max, BICUBIC, 2);
+  }
+  const newHeight = closest(max / aspect, (n) => (n === 0 ? 0 : Math.abs(aspect - max / n)));
+  return resize(img, max, newHeight, BICUBIC, 2);
 }

@@ -31,11 +31,22 @@ BEFORE_AFTER = "open_oi_8470c00a511818ea"   # a validation potato moved to a dar
 
 
 def gradcam(net, img):
-    """Return class probabilities and one 7x7 heatmap per class, on a shared 0-1 scale."""
+    """Find out which areas of an image pushed the model towards each answer.
+
+    Args:
+        net: The trained network.
+        img: The image to explain.
+
+    Returns:
+        Two things: the Moon and potato probabilities, and a 7 x 7 heatmap for each class.
+        In a heatmap 0 means "did not matter" and 1 means "mattered most".
+    """
+    # A hook lets us look inside the network: it keeps the output of the last picture-like layer
     kept = {}
     hook = net.layer4.register_forward_hook(lambda module, inputs, output: kept.update(maps=output))
     scores = net(preprocess(img).unsqueeze(0).to(DEVICE))[0]
     hook.remove()
+    # For each class: which parts of that layer pushed the score up?
     heatmaps = []
     for score in scores:
         grad = torch.autograd.grad(score, kept["maps"], retain_graph=True)[0]
@@ -46,26 +57,50 @@ def gradcam(net, img):
 
 
 def overlay(img, heat):
-    """Dim the image and light it up in red where the heatmap is strong."""
+    """Draw a heatmap over an image: dimmed grey, lit up in red where the heatmap is strong.
+
+    Args:
+        img: The image.
+        heat: One heatmap from gradcam().
+
+    Returns:
+        The combined image.
+    """
     mask = Image.fromarray((heat * 255).byte().numpy()).resize(img.size, Image.Resampling.BICUBIC)
     dim = img.convert("L").convert("RGB").point(lambda v: v // 2 + 40)
     return Image.composite(Image.blend(dim, Image.new("RGB", img.size, (255, 40, 0)), 0.65), dim, mask)
 
 
 def bright_area(img):
-    """Share of the image clearly brighter than its border: small for a small moon."""
+    """Measure how much of the image is clearly brighter than its border. A small Moon gives a low number.
+
+    Args:
+        img: The image to measure.
+
+    Returns:
+        A share from 0 to 1.
+    """
     limit = border_brightness(img) + 50
     return sum(v > limit for v in img.convert("L").resize((64, 64)).tobytes()) / 64 ** 2
 
 
 def pick_validation(net, threshold):
-    """A varied set of validation images, plus every mistake and 'not sure' answer."""
+    """Pick a varied set of validation images, plus every mistake and "not sure" answer.
+
+    Args:
+        net: The trained network.
+        threshold: Below this confidence the answer is "not sure".
+
+    Returns:
+        A list with a title and an image for each pick.
+    """
     val = load_split("val")
     conf, pred = predict(net, [img for img, _, _ in val]).max(1)
     swap = swapped(val)
     moons = [i for i, item in enumerate(val) if item[1] == 0]
     potatoes = [i for i, item in enumerate(val) if item[1] == 1]
     dark = {i for i, item in enumerate(val) if is_dark(item[0])}
+    # [::14] means "every 14th image" and [:3] means "the first three"
     groups = {
         "mistake": [i for i in range(len(val)) if pred[i] != val[i][1]],
         "not sure": [i for i in range(len(val)) if conf[i] < threshold],
@@ -83,7 +118,13 @@ def pick_validation(net, threshold):
 
 
 def draw_sheet(cells, out, columns=2):
-    """Draw (title, photo, net, threshold) cells as photo / why Moon / why potato."""
+    """Draw images side by side with their heatmaps: photo, why Moon, why potato.
+
+    Args:
+        cells: A list with (title, image, network, threshold) for each image.
+        out: Where to save the picture.
+        columns: How many images go next to each other.
+    """
     cell_width, row_height = 3 * TILE + 14, TILE + 40
     sheet = Image.new("RGB", (columns * cell_width - 12, -(-len(cells) // columns) * row_height), "white")
     draw = ImageDraw.Draw(sheet)
@@ -104,7 +145,14 @@ def draw_sheet(cells, out, columns=2):
 
 
 def test_pages(net, columns=5, rows=8, size=150):
-    """Every test image next to the heatmap for the class the model chose."""
+    """Draw every test image next to the heatmap for the model's answer, on numbered pages.
+
+    Args:
+        net: The trained network.
+        columns: Images next to each other on a page.
+        rows: Images below each other on a page.
+        size: The size of each image in pixels.
+    """
     items, correct = load_split("test"), 0
     for start in range(0, len(items), columns * rows):
         sheet = Image.new("RGB", (columns * (2 * size + 8), rows * (size + 16)), "white")
@@ -126,6 +174,12 @@ def test_pages(net, columns=5, rows=8, size=150):
 
 
 def readme_figures(net, threshold):
+    """Draw the two heatmap pictures used in the README.
+
+    Args:
+        net: The final model.
+        threshold: Below this confidence the answer is "not sure".
+    """
     test = Path("data/test")
     mine = sorted((test / "moon").glob("mine_*.jpg"))
     with open("sources.csv", newline="", encoding="utf-8") as f:
@@ -146,6 +200,7 @@ def readme_figures(net, threshold):
 
 
 def main():
+    """Read the options typed on the command line and draw the right pictures."""
     parser = argparse.ArgumentParser()
     parser.add_argument("images", nargs="*")
     parser.add_argument("--test", action="store_true")

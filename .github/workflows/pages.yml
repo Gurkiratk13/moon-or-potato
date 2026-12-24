@@ -1,12 +1,14 @@
 # Builds the browser demo in web/ and publishes it on GitHub Pages
 name: Publish the web demo
 
+# Run when the page or the messages change on the master branch, or when started by hand
 on:
   push:
     branches: [master]
     paths: ["web/**", "verdicts.py", "scripts/export_verdicts.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
+# What this job may do: read the code and publish the page
 permissions:
   contents: read
   pages: write
@@ -25,14 +27,17 @@ jobs:
       run:
         working-directory: web
     steps:
+      # 1. Get the code and Node.js
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # 2. Install the tools and build the page
       - run: npm ci
       - run: npm run build
+      # 3. Publish the result
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -1,23 +1,36 @@
 # Moon or Potato?
 
 A funny image classifier: upload a photo, and it decides whether it's the Moon or a
-potato, with a confidence score and a dramatic verdict. Built with Python and PyTorch.
+potato, with a confidence score and a dramatic verdict. Trained with Python and PyTorch, and runs
+entirely in your browser.
 
-**Status:** finished, with a local Gradio demo and a browser version that is not published yet.
+**Status:** finished. The web page is not published yet.
 
-## Run the demo
+## Run the web page
 
 ```bash
-python app.py     # then open http://127.0.0.1:7860
+cd web
+npm install
+npm run dev       # then open the address it prints
 ```
 
-Upload a photo to get the Moon and potato probabilities and a dramatic verdict. Below 80%
-confidence it says it is not sure. The demo needs the trained model in `models/`, which is not
-in this repository, so build the dataset and train first (see below).
+This needs [Node.js](https://nodejs.org) and Python 3, but no training: the exported model is in this
+repository. Upload a photo to get the Moon and potato probabilities and a dramatic verdict. Below 80%
+confidence it says it is not sure.
+
+- **Private:** photos never leave the visitor's device.
+- **How it is built:** `web/` is a static page (React, TypeScript and Vite) that runs the model with
+  onnxruntime-web. GitHub Actions builds it and publishes it on GitHub Pages.
+- **Messages:** edit `verdicts.py`. The page picks them up at the next build.
+- **After training again:** run `pip install -r requirements-export.txt` and
+  `python scripts/export_web.py` to update the page's model.
+
+> This model believes everything in the universe is either the Moon or a potato. Your cat is one
+> of these. It will not be taking questions.
 
 ### Blur meter
 
-The demo also shows a blur score, and photos scoring below 100 get an extra line, such as "This
+The page also shows a blur score, and photos scoring below 100 get an extra line, such as "This
 photo is so blurry it has achieved potato status."
 
 ![A smeared Moon photo scoring 30 next to a sharp one scoring 505](docs/blurry_moon.jpg)
@@ -37,33 +50,9 @@ These are unpublished photos, cropped here for display. The model says Moon for 
 - **Limits:** the score cannot tell blur from a lack of detail. Tiny or overexposed moons and very
   smooth potatoes can also be called very blurry.
 
-### Privacy
+### Does it match Python?
 
-It only runs on your own computer. Temporary copies of uploads are deleted after about an hour
-while it is running.
-
-> This model believes everything in the universe is either the Moon or a potato. Your cat is one
-> of these. It will not be taking questions.
-
-## Browser version
-
-`web/` is a static page (React, TypeScript and Vite) that runs the same model in the browser with
-onnxruntime-web. Photos never leave the visitor's device. GitHub Actions builds it and publishes it
-on GitHub Pages.
-
-```bash
-cd web
-npm install
-npm run dev       # then open the address it prints
-```
-
-The exported model is in this repository, so this works without training. The messages come from
-`verdicts.py`, as in the Gradio demo.
-
-To export the model again after training, run `pip install -r requirements-export.txt` and
-`python scripts/export_web.py`.
-
-**Does it match Python?** Compared on the 100 validation photos and four test photos already shown in
+Compared on the 100 validation photos and four test photos already shown in
 this README, using Chrome:
 
 | Check | Photos | Same answer | Largest difference |
@@ -74,12 +63,13 @@ this README, using Chrome:
 
 `web/check.html` repeats the browser comparison during development. It needs the dataset.
 
-**Limits**
+### Browser limits
+
 - The first visit downloads about 45 MB for the model and 4 to 15 MB for the runtime. After that the
   browser normally keeps them.
 - Only Chrome was compared with Python. Other browsers may decode photos slightly differently.
 - Transparent images can get a different blur score than in Python.
-- 16-bit greyscale images work here, but the Gradio demo turns them white and answers wrongly.
+- 16-bit greyscale images work here, but not in the Python scripts, where Pillow turns them white.
 
 ## Build the dataset
 

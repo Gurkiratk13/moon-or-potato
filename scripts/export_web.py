@@ -25,7 +25,7 @@ FORMER_EXAMPLES = ["moon/open_commons_143439934", "potato/open_oi_1ec8d35b37cef3
 
 
 def prepare(path):
-    """The same preparation as in app.py."""
+    """The same preparation as in web/src/model.ts."""
     img = load(path)
     img.thumbnail((512, 512))
     return img

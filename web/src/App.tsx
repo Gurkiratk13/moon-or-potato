@@ -16,7 +16,7 @@ const model = loadModel(); // starts downloading as soon as the page opens
 const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)];
 const percent = (p: number) => `${Math.round(p * 100)}%`;
 
-/** The same decisions as classify() in app.py. */
+/** Decode the photo, score its blur, ask the model and choose the messages. */
 async function classify(file: File): Promise<Result> {
   let img, blur;
   try {

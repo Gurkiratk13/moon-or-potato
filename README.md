@@ -4,9 +4,9 @@ A funny image classifier: upload a photo, and it decides whether it's the Moon o
 potato, with a confidence score and a dramatic verdict. Trained with Python and PyTorch, and runs
 entirely in your browser.
 
-**Status:** finished. The web page is not published yet.
+**Try it:** https://gurkiratk13.github.io/moon-or-potato/
 
-## Run the web page
+## Run the web page on your computer
 
 ```bash
 cd web
